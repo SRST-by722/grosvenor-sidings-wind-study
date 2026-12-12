@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f7f7f2">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+<title>Grosvenor Sidings · Wind and sunlight</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+</head>
+<body>
+<main>
+  <section id="map" aria-label="Interactive model of Grosvenor Sidings">
+    <canvas id="city" aria-label="Drag to orbit, scroll or pinch to zoom"></canvas>
+    <canvas id="profile" hidden aria-label="Vertical wind section through the tower"></canvas>
+    <div id="mast">
+      <div id="brand"><i></i><i></i><i></i></div>
+      <div><h1>Grosvenor Sidings</h1><span>London, UK <b>·</b> Design study</span></div>
+    </div>
+    <div id="tools">
+      <button id="north" title="Align to north" aria-label="Align to north"><span>N</span><i></i></button>
+      <div class="stack">
+        <button id="plus" title="Zoom in" aria-label="Zoom in">+</button>
+        <button id="minus" title="Zoom out" aria-label="Zoom out">−</button>
+      </div>
+      <button id="home" title="Reset camera" aria-label="Reset camera">⌂</button>
+    </div>
+    <div id="legend">
+      <div><strong id="legendTitle">Relative wind speed</strong><span id="unit">×</span></div>
+      <div id="ramp"></div><div id="ticks"></div><p>1× = upstream wind at this height</p>
+    </div>
+    <div id="views" class="choice">
+      <button data-view="orbit" aria-pressed="true">Perspective</button>
+      <button data-view="plan" aria-pressed="false">Plan</button>
+    </div>
+    <div id="infoLine"><button id="info">Sources &amp; assumptions</button></div>
+    <div id="loading" role="status">Loading the site model…</div>
+  </section>
+  <aside id="sidebar">
+    <header><h2>Building form</h2><button id="reset">Reset</button><button id="collapse" aria-expanded="true">Hide</button></header>
+    <div id="settings">
+      <div class="numbers"><label for="floors">Main tower</label><div><output id="level">25</output> floors <b>·</b> <span id="roof">108 m</span></div></div>
+      <input id="floors" type="range" min="20" max="30" value="25" step="1">
+      <div class="ends"><span>20</span><span>30</span></div>
+      <div class="numbers"><span>Side wings</span><span id="wingLevels">12 &amp; 15 floors</span></div>
+      <div id="wings" class="choice" role="group" aria-label="Side wing heights">
+        <button data-wing="low">Lower</button><button data-wing="reference" aria-pressed="true">Reference</button><button data-wing="high">Higher</button>
+      </div>
+      <p class="hint">4 m per floor above a two-storey podium.</p>
+      <div class="modes" role="group" aria-label="Analysis">
+        <button data-mode="wind" aria-pressed="true"><i class="breeze">≋</i>Wind</button>
+        <button data-mode="sun"><i>☼</i>Sunlight</button>
+      </div>
+      <section id="wind">
+        <div class="numbers"><span>Wind from</span><select id="windFrom" aria-label="Wind from"></select></div>
+        <div class="choice" id="planes" role="group" aria-label="Wind plane">
+          <button data-plane="near" aria-pressed="true">2 m</button><button data-plane="upper">10 m</button><button data-plane="section">Section</button>
+        </div>
+        <div class="choice" id="comparison" role="group" aria-label="Comparison"><button data-scale="speed">Relative speed</button><button data-scale="delta">Change (ΔK)</button></div>
+        <div class="numbers" id="compareRow"><label for="against">Compare with</label><select id="against"><option value="baseline-empty">Empty site</option></select></div>
+        <p class="hint" id="planeNote"></p>
+        <div class="rule"></div>
+        <div class="numbers"><h3>Near-ground wind</h3><button id="insights" aria-haspopup="dialog">Findings ↗</button></div>
+        <p class="hint" id="scope">2 m above open land within 150 m of the tower</p>
+        <table class="figures" aria-label="Open land at 2 m"><thead><tr><th>Measure</th><th>Design</th><th id="comparisonName">Empty site</th></tr></thead><tbody id="figures"></tbody></table>
+        <p class="hint" id="variability">A one-floor change can be smaller than the natural variation in the simulated wind.</p>
+      </section>
+      <section id="sun" hidden>
+        <div class="numbers"><span>Date</span><span>2026</span></div>
+        <div id="dates" class="choice" role="group" aria-label="Sun date">
+          <button data-date="2026-03-21" aria-pressed="true">21 Mar</button><button data-date="2026-06-21">21 Jun</button><button data-date="2026-12-21">21 Dec</button>
+        </div>
+        <div class="numbers"><label for="time">London time</label><strong id="clock"></strong></div>
+        <input id="time" type="range" min="300" max="1260" step="5" value="540">
+        <div class="ends"><span>05:00</span><span>21:00</span></div>
+        <div class="rule"></div>
+        <div class="metrics"><div><span>Azimuth</span><strong id="az"></strong></div><div><span>Elevation</span><strong id="el"></strong></div></div>
+        <p id="shadowNote"></p>
+      </section>
+      <footer>Illustrative simulation. Wind from the group's SCALED neural surrogate; indicative, not a formal wind assessment.</footer>
+    </div>
+  </aside>
+</main>
+<dialog id="findings" aria-labelledby="findingTitle">
+  <form method="dialog"><button aria-label="Close findings">×</button></form>
+  <h2 id="findingTitle">Design comparison</h2>
+  <p class="hint">Illustrative simulation · 2 m above open land within 150 m of the tower</p>
+  <p id="emptyResult"></p>
+  <h3>Side wings</h3><p id="wingResult"></p>
+  <div class="wingChart" id="wingChart"></div>
+  <h3>Main tower</h3><p id="towerResult"></p>
+  <p class="hint">K = 1.2 means wind is 20% faster than the upstream reference at the same height.</p>
+</dialog>
+<dialog id="about">
+  <form method="dialog"><button aria-label="Close">×</button></form>
+  <h2>Sources &amp; assumptions</h2>
+  <p>The massing is estimated from Philip Challinor’s concept images. The assumed plot width of about 59 m makes the towers appear slimmer than in the images. The site boundary is inferred, not surveyed. The layout and dimensions await confirmation from Philip. The main residential floors sit above an assumed 8 m podium.</p>
+  <p>All designs use the same 1,024 m square neighbourhood on level ground. At 4 m resolution, roof envelopes represent the buildings. Columns, planting and the open rooftop frame are visual details.</p>
+  <p>Wind from the group's SCALED neural surrogate; indicative, not a formal wind assessment. Relative wind speed (1 = undisturbed upstream wind at the same height); indicative. We estimate the reference from open water upstream of the 25-floor reference design, separately for each wind direction. Colours show the speed in the viewing plane. The near-ground figures exclude water and buildings. Thresholds are for comparing designs only. The wind map shows the central 512 m square. The vertical section follows the wind through the tower. White arrows show direction. Wind directions are examples and do not describe how often each occurs.</p>
+  <p>Small differences between adjacent storeys may lie within the variation in the wind results. Compare larger changes in form before drawing conclusions.</p>
+  <p>Change (ΔK) subtracts the selected comparison from the current design. The empty site retains the neighbourhood but removes the proposal. For every comparison the statistics cover the same open land. Dark grey marks cells occupied in either case.</p>
+  <p>Shadows use London civil time and the geometric position of the sun. The clear-sky illustration focuses on the site. Long shadows may extend beyond the model.</p>
+  <p>Context from CANOPY London, Overture Maps and © OpenStreetMap contributors (ODbL 1.0). © Environment Agency copyright and/or database right 2022. All rights reserved. Open Government Licence v3.0.</p>
+  <p>Rendered with Three.js · <a href="vendor/LICENSE" target="_blank" rel="noopener">MIT licence</a></p>
+</dialog>
+<script type="module" src="app.js"></script>
+</body>
+</html>
