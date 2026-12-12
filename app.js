@@ -7,7 +7,7 @@ const $=id=>document.getElementById(id);
 const labels={SW:'Southwest',S:'South',W:'West',E:'East',NW:'Northwest',N:'North',NE:'Northeast',SE:'Southeast'};
 const int=n=>n.toLocaleString('en-GB');
 const timestring=t=>[Math.floor(t/60),t%60].map(n=>String(n).padStart(2,'0')).join(':');
-const ui={wing:'reference',date:'2026-03-21',mode:'wind',plane:'near',scale:'speed',view:'orbit'};
+const ui={wing:'reference',date:'2026-03-21',mode:'wind',plane:'volume',scale:'speed',view:'orbit'};
 const defaults={...ui};
 function active(attr){
   for(const b of document.querySelectorAll('button[data-'+attr+']'))
