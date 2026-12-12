@@ -1,5 +1,6 @@
 import {createScene} from './scene.js';
 import {makeLayers,palette,changes,bearing} from './wind.js';
+import {installGreenery} from './greenery.js';
 import {sunAt} from './solar.js';
 
 const $=id=>document.getElementById(id);
@@ -34,9 +35,9 @@ function findings(w){
   $('towerResult').textContent='With reference wings, moving from 20 to 30 floors '+(end<sur?'reduces':'increases')+' the area from '+int(sur)+' to '+int(end)+' m². '+
     (w.wind_from_deg===225?'Most differences between adjacent floors fall within the variation in this simulation.':'The area does not increase with every extra floor. The overall change is the opposite of the southwest case.');
 }
-function statistics(wind,c){
-  const design=wind.cases[c.id].stats,base=wind.cases[$('against').value].stats;
-  $('comparisonName').textContent=$('against').value==='baseline-empty'?'Empty site':$('against').value.replace('-reference',' Ref.').replace('-low',' Low').replace('-high',' High');
+function statistics(wind,c,against){
+  const design=wind.cases[c.id].stats,base=wind.cases[against].stats;
+  $('comparisonName').textContent=against==='baseline-empty'?'Empty site':against.replace('-reference',' Ref.').replace('-low',' Low').replace('-high',' High');
   const rows=[['Mean K',s=>s.mean_k.toFixed(2)],['95th percentile',s=>s.p95_k.toFixed(2)],['Maximum K',s=>s.max_k.toFixed(2)],
     ...wind.statistics.thresholds_k.map((v,i)=>['K > '+v.toFixed(1),s=>int(s.above_m2[i])+' m²'])];
   $('figures').innerHTML=rows.map(([name,fn])=>'<tr><td>'+name+'</td><td>'+fn(design)+'</td><td>'+(base?fn(base):'—')+'</td></tr>').join('');
@@ -50,6 +51,7 @@ async function main(){
   const {controls,camera,design}=s;
   const fixedLook=s.world.fog.density;
   const layers=await makeLayers(s,bytes,$('profile'));
+  const greenery=await installGreenery(s);
   const configs=new Map(design.configs.map(c=>[c.id,c]));
   const windList=design.winds;
   for(const c of design.configs)$('against').add(new Option(c.floors+' · '+({low:'Lower',reference:'Reference',high:'Higher'})[c.variant],c.id));
@@ -64,7 +66,8 @@ async function main(){
   document.querySelector('[data-scale=delta]').disabled=$('comparison').hidden;
   function cameraPose(){
     const narrow=$('city').clientWidth<620;
-    if(ui.view==='orbit')s.pose(narrow?[-97,191,356]:[-99,175,298],[-3,narrow?56:50,15],35);
+    if(ui.view==='orbit'&&ui.mode==='wind'&&ui.plane==='volume')s.pose(narrow?[58,336,224]:[57,292,172],[-3,52,15],36);
+    else if(ui.view==='orbit')s.pose(narrow?[-97,191,356]:[-99,175,298],[-3,narrow?56:50,15],35);
     else s.pose([-3,narrow?655:627,15.01],[-3,0,15],37);
     s.world.fog.density=ui.view==='plan'?.00042:fixedLook;
     s.draw();active('view');
@@ -75,9 +78,16 @@ async function main(){
   }
   controls.addEventListener('change',compass);
   function update(){
-    const config=configs.get($('floors').value+'-'+ui.wing);
+    const designCase=configs.get($('floors').value+'-'+ui.wing);
+    const volume=ui.mode==='wind'&&ui.plane==='volume';
+    const empty=volume&&$('empty').checked;
+    const config=empty?{...designCase,id:'baseline-empty'}:designCase;
+    $('emptyLabel').hidden=!volume;
+    $('comparison').hidden=volume||!windList[0].cases['baseline-empty'];
+    $('compareRow').hidden=volume;
+    s.towers.root.visible=!empty;
     const wind=windList[Number($('windFrom').value)];
-    const solar=ui.mode==='sun',profile=!solar&&ui.plane==='section',delta=ui.scale==='delta';
+    const solar=ui.mode==='sun',profile=!solar&&ui.plane==='section',delta=!volume&&ui.scale==='delta';
     $('wind').hidden=solar;$('sun').hidden=!solar;
     $('legend').hidden=solar;$('tools').hidden=profile;
     $('views').hidden=profile;
@@ -87,12 +97,19 @@ async function main(){
     $('roof').textContent=config.roof_m+' m';
     $('wingLevels').textContent=config.residential.west+' & '+config.residential.east+' floors';
     s.towers.update(config);
+    greenery.sync(empty,profile);
     s.world.fog.density=ui.view==='plan'?.00042:fixedLook;
-    layers.show(wind,config,solar?null:ui.plane,delta,$('against').value);
-    statistics(wind,config);legend(delta);
+    layers.show(wind,config,solar?null:ui.plane,delta,$('against').value,$('streaks').checked);
+    statistics(wind,designCase,volume?'baseline-empty':$('against').value);legend(delta);
+    if(volume){
+      $('legend').querySelector('p').textContent=$('streaks').checked?'3D streaks · 2 m ground map':'2 m ground map';
+      $('figures').closest('table').querySelector('th:nth-child(2)').textContent=empty?'Selected design':'Design';
+    }else $('figures').closest('table').querySelector('th:nth-child(2)').textContent='Design';
     const axis=bearing(wind.wind_from_deg)+'–'+bearing(wind.wind_from_deg+180);
-    $('planeNote').textContent=(profile?axis+' section. ':'')+(delta?
-      'Grey cells are not compared.':'Arrows show flow direction.');
+    $('planeNote').textContent=volume?
+      (empty?'Empty site shown. ':'')+'Streaks follow the time-averaged simulated wind. Real gusts are unsteady.':
+      (profile?axis+' section. ':'')+(delta?'Grey cells are not compared.':'')+
+      (delta&&$('streaks').checked?' Streaks show the selected design.':'');
     const t=Number($('time').value),p=sunAt(ui.date,t,design.grid.originWGS84);
     $('clock').textContent=timestring(t)+' '+p.zone;
     $('az').textContent=p.azimuth.toFixed(1)+'°';$('el').textContent=p.elevation.toFixed(1)+'°';
@@ -108,17 +125,20 @@ async function main(){
     }
     s.sun.visible=s.sun.intensity>0;
     s.refresh();
-    $('city').dataset.state=[config.id,wind.wind_from_deg,solar?'sun':ui.plane,solar?ui.date:ui.scale].join('/');
+    $('city').dataset.state=[config.id,wind.wind_from_deg,solar?'sun':ui.plane,solar?ui.date:volume?'speed':ui.scale].join('/');
     $('city').dataset.roof=String(s.towers.root.getObjectByName('tower-terrace').position.y+config.podium_m);
   }
   for(const key of Object.keys(ui)){
     document.querySelectorAll('button[data-'+key+']').forEach(b=>b.addEventListener('click',()=>{
       ui[key]=b.dataset[key];active(key);
+      if(key==='wing'||(key==='plane'&&ui.plane!=='volume'))$('empty').checked=false;
+      if(key==='plane'&&ui.plane==='volume'){ui.view='orbit';cameraPose()}
       if(key==='view')cameraPose();else update();
     }));
     active(key);
   }
-  for(const k of ['floors','time'])$(k).addEventListener('input',update);
+  $('floors').oninput=()=>{$('empty').checked=false;update()};
+  $('streaks').onchange=update;$('empty').onchange=update;$('time').oninput=update;
   $('windFrom').onchange=update;
   $('against').onchange=()=>{ui.scale='delta';active('scale');update()};
   $('info').onclick=()=>$('about').showModal();
@@ -139,7 +159,9 @@ async function main(){
   }
   $('plus').onclick=()=>zoom(.8);$('minus').onclick=()=>zoom(1.25);
   $('reset').onclick=()=>{
+    greenery.reset();
     Object.assign(ui,defaults);for(const k of Object.keys(ui))active(k);
+    $('streaks').checked=true;$('empty').checked=false;
     $('against').value='baseline-empty';$('floors').value=25;$('windFrom').value='0';$('time').value=540;
     $('sidebar').scrollTop=0;
     cameraPose();update();

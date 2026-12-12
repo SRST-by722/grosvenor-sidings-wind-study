@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {makeStreaks} from './streaks.js';
 
 // Equal intervals in relative speed. The centre stop is the upstream reference.
 export const palette=['#34366e','#275b9e','#2586b1','#41b0ae','#a6d9ae','#efd57a','#ec9b4c','#d6643c','#a62c40'];
@@ -62,27 +63,7 @@ export async function makeLayers(scene,buffer,profile){
     change.getContext('2d').putImageData(delta,0,0);
     field.change=change;field.against=base.speed;
   }
-  function vectors(ctx,field,dx,dy,width,height,stride,len) {
-    if(field.isDelta)return;
-    const {offset,dims:{width:w,height:h}}=field;
-    ctx.save();
-    ctx.beginPath();
-    for(let j=2;j<h;j+=stride)for(let i=2;i<w;i+=stride){
-      const t=offset+3*(j*w+i);
-      if(bytes[t+2]!==0)continue;
-      const a=bytes[t]-128,b=128-bytes[t+1],l=Math.hypot(a,b);
-      if(l<2)continue;
-      const x=dx+(i+.5)/w*width,y=dy+(j+.5)/h*height;
-      const p=len*a/l,q=len*b/l;
-      ctx.moveTo(x-p*.5,y-q*.5);ctx.lineTo(x+p*.5,y+q*.5);
-      ctx.lineTo(x+.21*p+.2*q,y+.21*q-.2*p);
-      ctx.moveTo(x+.5*p,y+.5*q);ctx.lineTo(x+.21*p-.2*q,y+.21*q+.2*p);
-    }
-    ctx.lineCap='round';ctx.lineJoin='round';
-    ctx.lineWidth=Math.max(1.7,.155*len);ctx.strokeStyle='#0f354453';ctx.stroke();
-    ctx.lineWidth=Math.max(1,.078*len);ctx.strokeStyle='#ffffffed';ctx.stroke();
-    ctx.restore();
-  }
+  const streaks=makeStreaks(scene,bytes,table);
   const surface=document.createElement('canvas');
   surface.width=surface.height=1536;
   const ctx=surface.getContext('2d'), texture=new T.CanvasTexture(surface);
@@ -104,7 +85,7 @@ export async function makeLayers(scene,buffer,profile){
     const small=w<650;
     c.scale(dpr,dpr);c.fillStyle='#eff2f0';c.fillRect(0,0,w,h);
     const dw=Math.min(w-(small?64:110),(h-228)*640/252);
-    if(dw<30)return;
+    if(dw<30){streaks.sizeSection(null);return}
     const dh=dw*252/640,x=(w-dw)/2+12,y=(h-dh)/2;
     const left=bearing(wind.wind_from_deg), right=bearing(wind.wind_from_deg+180);
     c.fillStyle='#193943';c.font='600 '+(small?15:21)+'px -apple-system, sans-serif';
@@ -121,7 +102,7 @@ export async function makeLayers(scene,buffer,profile){
         c.fillRect(Math.round(xx),Math.round(yy),Math.round(xx+dw/cols)-Math.round(xx),Math.round(yy+dh/rows)-Math.round(yy));
       }
     }
-    vectors(c,field,x,y,dw,dh,small?10:7,small?8:13);
+
     c.textAlign='right';
     for(let z=0;z<=250;z+=small?100:50){
       const t=y+dh-z*dh/252;
@@ -138,9 +119,12 @@ export async function makeLayers(scene,buffer,profile){
     c.fillStyle='#ffffff';c.beginPath();c.roundRect(mid-35,roofY-42,70,22,6);c.fill();
     c.fillStyle='#193943';c.font='600 13px -apple-system, sans-serif';
     c.fillText(config.roof_m+' m',mid,roofY-27);
+    streaks.sizeSection({x,y,dw,dh,dpr,roofY,mid});
   }
   new ResizeObserver(crossSection).observe(profile);
-  function show(wind,config,plane,isDelta,against){
+  function show(wind,config,mode,isDelta,against,enabled){
+    const plane=mode==='volume'?'near':mode;
+    streaks.start(null);
     const offset=wind.cases[config.id].offsets[plane],field=maps.get(offset);
     profile.hidden=plane!=='section';
     layer.visible=plane==='near'||plane==='upper';
@@ -149,13 +133,16 @@ export async function makeLayers(scene,buffer,profile){
     if(isDelta)compare(field,maps.get(wind.cases[against].offsets[plane]));
     current={wind,config,field};
     profile.dataset.plane=String(offset);
-    if(!profile.hidden){crossSection();return}
+    const animate=()=>streaks.start({field,wind,config,plane:mode,enabled});
+    if(!profile.hidden){crossSection();animate();return}
     ctx.clearRect(0,0,1536,1536);
     ctx.drawImage(isDelta?field.change:field.bitmap,0,0,1536,1536);
     layer.material.opacity=isDelta?.93:.84;
-    vectors(ctx,field,0,0,1536,1536,5,23);
+
     layer.position.y=wind.horizontal.z_m[plane==='near'?0:1];
     texture.needsUpdate=true;
+    animate();
   }
   return {show};
 }
+

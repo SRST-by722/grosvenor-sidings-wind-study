@@ -15,6 +15,8 @@ export async function createScene(canvas, file='geometry.json') {
   renderer.setPixelRatio(Math.min(devicePixelRatio,1.75));
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;
   renderer.shadowMap.autoUpdate=false;
+  // OrbitControls can draw during the first pose, before refresh().
+  renderer.shadowMap.needsUpdate=true;
   const sky=new T.HemisphereLight(0xfffaff,0xc2cfdf,1.72);
   const sun=new T.DirectionalLight(0xfff3da,2.3);
   sun.position.set(-150,245,200);sun.castShadow=true;
@@ -51,3 +53,4 @@ export async function createScene(canvas, file='geometry.json') {
   pose([-120,130,210],[0,38,2],35);resize();refresh();
   return {world,camera,sun,sky,towers,city,renderer,controls,pose,design,draw,refresh};
 }
+
